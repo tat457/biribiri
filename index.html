@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>NEON ELECTRIX - ビリビリ電流イライラ棒</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts (Inter & Orbitron for Sci-Fi look) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #030008;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      overflow: hidden;
+    }
+    .font-orbitron {
+      font-family: 'Orbitron', sans-serif;
+    }
+    /* ネオングラス風のぼかし効果 */
+    .neon-border {
+      box-shadow: 0 0 15px rgba(139, 92, 246, 0.5), inset 0 0 15px rgba(139, 92, 246, 0.2);
+    }
+    /* スクロール禁止、ゲーム画面の固定 */
+    canvas {
+      image-rendering: pixelated;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen text-slate-100 p-2 sm:p-4">
+
+  <!-- メインゲームコンテナ -->
+  <div class="relative w-full max-w-4xl flex flex-col items-center bg-slate-950/80 p-4 rounded-2xl border border-purple-500/30 neon-border backdrop-blur-md">
+    
+    <!-- ヘッダーUI -->
+    <div class="w-full flex flex-wrap justify-between items-center gap-2 mb-3 px-2">
+      <div class="flex items-center gap-3">
+        <h1 class="font-orbitron text-xl sm:text-2xl font-black bg-gradient-to-r from-cyan-400 via-fuchsia-500 to-purple-600 bg-clip-text text-transparent tracking-widest uppercase">
+          Neon Electrix
+        </h1>
+        <span class="text-xs bg-purple-900/50 text-purple-300 border border-purple-500/40 px-2 py-0.5 rounded-full font-semibold">v1.2</span>
+      </div>
+      
+      <!-- ステータス表示 -->
+      <div class="flex items-center gap-4 text-sm sm:text-base">
+        <div class="flex items-center gap-1.5 bg-slate-900 px-3 py-1 rounded-lg border border-cyan-500/30">
+          <span class="text-cyan-400 font-bold uppercase text-xs tracking-wider">Stage</span>
+          <span id="stage-display" class="font-orbitron text-cyan-400 font-extrabold text-lg">1/10</span>
+        </div>
+        
+        <div class="flex items-center gap-1.5 bg-slate-900 px-3 py-1 rounded-lg border border-rose-500/30">
+          <span class="text-rose-400 font-bold uppercase text-xs tracking-wider">Time</span>
+          <span id="time-display" class="font-orbitron text-rose-400 font-extrabold text-lg min-w-[3.5rem]">60.0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ゲームエリア (Canvas + オーバーレイ) -->
+    <div class="relative w-full aspect-[4/3] bg-black/90 rounded-xl overflow-hidden border border-slate-800 shadow-2xl">
+      <canvas id="game-canvas" class="w-full h-full block"></canvas>
+      
+      <!-- スタート画面・ゲームオーバー画面などのオーバーレイ -->
+      <div id="overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-black/85 transition-all duration-300 z-10 px-4">
+        <!-- タイトル画面 -->
+        <div id="screen-start" class="text-center max-w-md">
+          <i class="fa-solid fa-bolt-lightning text-fuchsia-500 text-5xl mb-4 animate-bounce"></i>
+          <h2 class="font-orbitron text-3xl sm:text-4xl font-extrabold text-slate-100 mb-2 tracking-wide">ELECTRIX</h2>
+          <p class="text-slate-400 text-xs sm:text-sm mb-6 leading-relaxed">
+            壁に触れずにコースを進め！<br>
+            <span class="text-yellow-400 font-bold">画面をタッチ・クリックしている間のみ</span>、ビリビリ棒が出現。指を離すと即リスタート！水車の罠を切り抜けろ。
+          </p>
+          <button id="btn-start" class="w-full py-3 bg-gradient-to-r from-cyan-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white font-bold rounded-lg transition duration-200 transform hover:scale-[1.02] shadow-lg shadow-purple-500/20 text-sm font-orbitron tracking-wider">
+            GAME START
+          </button>
+        </div>
+
+        <!-- ゲームオーバー画面 -->
+        <div id="screen-gameover" class="text-center max-w-md hidden">
+          <i class="fa-solid fa-circle-exclamation text-rose-500 text-5xl mb-4 animate-pulse"></i>
+          <h2 class="font-orbitron text-3xl font-extrabold text-rose-500 mb-2 tracking-wide">GAME OVER</h2>
+          <p id="gameover-reason" class="text-slate-400 text-sm mb-6">タイムアップ！またはタッチを離してしまった！</p>
+          <div class="bg-slate-900/80 p-3 rounded-lg mb-6 border border-slate-800 flex justify-around text-xs sm:text-sm">
+            <div>
+              <span class="text-slate-500 block uppercase tracking-wider text-[10px]">Reached Stage</span>
+              <span id="go-stage" class="text-cyan-400 font-orbitron font-bold text-lg">Stage 1</span>
+            </div>
+            <div class="border-l border-slate-800"></div>
+            <div>
+              <span class="text-slate-500 block uppercase tracking-wider text-[10px]">Total Score</span>
+              <span id="go-score" class="text-yellow-400 font-orbitron font-bold text-lg">0</span>
+            </div>
+          </div>
+          <button id="btn-retry" class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-lg transition duration-200 border border-slate-600 font-orbitron tracking-wider text-sm">
+            TRY AGAIN
+          </button>
+        </div>
+
+        <!-- オールクリア画面 -->
+        <div id="screen-clear" class="text-center max-w-md hidden">
+          <i class="fa-solid fa-trophy text-amber-400 text-6xl mb-4 animate-bounce"></i>
+          <h2 class="font-orbitron text-3xl sm:text-4xl font-extrabold text-yellow-400 mb-2 tracking-widest">CONGRATULATIONS!</h2>
+          <p class="text-slate-300 text-sm mb-6">おめでとう！全10コースを完全制覇した！</p>
+          <div class="bg-slate-900/80 p-4 rounded-lg mb-6 border border-yellow-500/30">
+            <span class="text-slate-400 text-xs block uppercase tracking-wider mb-1">Final Score</span>
+            <span id="clear-score" class="text-yellow-300 font-orbitron font-black text-3xl">99,999</span>
+          </div>
+          <button id="btn-restart" class="w-full py-3 bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 text-slate-950 font-black rounded-lg transition duration-200 transform hover:scale-[1.02] shadow-lg shadow-yellow-500/30 text-sm font-orbitron tracking-wider">
+            PLAY AGAIN
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- コントロールバー/設定 -->
+    <div class="w-full mt-4 flex flex-wrap justify-between items-center gap-4 px-2">
+      <!-- 指オフセット設定 -->
+      <div class="flex items-center gap-3">
+        <label class="relative inline-flex items-center cursor-pointer">
+          <input type="checkbox" id="offset-toggle" class="sr-only peer" checked>
+          <div class="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-300 after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
+          <span class="ml-2 text-xs font-semibold text-slate-300 flex items-center gap-1">
+            指隠れ防止(オフセットY)
+            <i class="fa-solid fa-circle-info text-slate-500 cursor-help" title="スマホでのプレイ時、指の少し上に棒を表示して操作しやすくします"></i>
+          </span>
+        </label>
+      </div>
+
+      <!-- 音声トグル -->
+      <button id="btn-audio-toggle" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg text-xs font-semibold flex items-center gap-2 text-slate-300 transition duration-150">
+        <i id="audio-icon" class="fa-solid fa-volume-high text-cyan-400"></i>
+        <span>SOUND: ON</span>
+      </button>
+    </div>
+
+    <!-- 操作ヘルパー通知 -->
+    <div class="w-full text-center mt-3">
+      <p id="hint-text" class="text-xs text-slate-500 italic animate-pulse">
+        スタート地点（緑の円）を押したまま、ゴール（赤の円）までドラッグしよう！
+      </p>
+    </div>
+  </div>
+
+  <script>
+    // --- Web Audio API 効果音システム ---
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.sparkSoundInterval = 0;
+      }
+
+      init() {
+        if (this.ctx) return;
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) {
+          this.ctx = new AudioContext();
+        }
+      }
+
+      // ビリビリ電流の持続音
+      playHum(active) {
+        if (!this.enabled || !this.ctx) return;
+        if (active) {
+          if (this.humOsc) return;
+          try {
+            this.humOsc = this.ctx.createOscillator();
+            this.humGain = this.ctx.createGain();
+            this.humOsc.type = 'triangle';
+            this.humOsc.frequency.setValueAtTime(65, this.ctx.currentTime); // 低周波
+
+            // LFOでビリビリ感を演出
+            this.lfo = this.ctx.createOscillator();
+            this.lfoGain = this.ctx.createGain();
+            this.lfo.frequency.setValueAtTime(45, this.ctx.currentTime); // 高速ビブラート
+            this.lfoGain.gain.setValueAtTime(15, this.ctx.currentTime);
+
+            this.lfo.connect(this.lfoGain);
+            this.lfoGain.connect(this.humOsc.frequency);
+            
+            this.humGain.gain.setValueAtTime(0.08, this.ctx.currentTime);
+            this.humOsc.connect(this.humGain);
+            this.humGain.connect(this.ctx.destination);
+
+            this.humOsc.start();
+            this.lfo.start();
+          } catch(e) {}
+        } else {
+          this.stopHum();
+        }
+      }
+
+      stopHum() {
+        try {
+          if (this.humOsc) {
+            this.humOsc.stop();
+            this.humOsc.disconnect();
+            this.humOsc = null;
+          }
+          if (this.lfo) {
+            this.lfo.stop();
+            this.lfo.disconnect();
+            this.lfo = null;
+          }
+        } catch(e) {}
+      }
+
+      // コース接触時の爆発火花音
+      playSpark() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (now - this.sparkSoundInterval < 0.15) return; // 連続再生を制限
+        this.sparkSoundInterval = now;
+
+        try {
+          // ノイズジェネレータで「パチッ」という音を作る
+          const bufferSize = this.ctx.sampleRate * 0.15; // 0.15秒
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1200, now);
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.4, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          
+          noise.start();
+
+          // ピッチの低い衝撃波音もブレンド
+          const boom = this.ctx.createOscillator();
+          const boomGain = this.ctx.createGain();
+          boom.type = 'sawtooth';
+          boom.frequency.setValueAtTime(180, now);
+          boom.frequency.exponentialRampToValueAtTime(30, now + 0.2);
+          
+          boomGain.gain.setValueAtTime(0.3, now);
+          boomGain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+          
+          boom.connect(boomGain);
+          boomGain.connect(this.ctx.destination);
+          boom.start();
+          boom.stop(now + 0.22);
+        } catch(e) {}
+      }
+
+      // ステージクリアファンファーレ
+      playStageClear() {
+        if (!this.enabled || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const notes = [261.63, 329.63, 392.00, 523.25]; // C4, E4, G4, C5
+          notes.forEach((freq, index) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + index * 0.1);
+            
+            gain.gain.setValueAtTime(0.15, now + index * 0.1);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + index * 0.1 + 0.3);
+            
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + index * 0.1);
+            osc.stop(now + index * 0.1 + 0.35);
+          });
+        } catch(e) {}
+      }
+
+      // ゲームオーバー（悲しい下降音）
+      playGameOver() {
+        if (!this.enabled || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(300, now);
+          osc.frequency.linearRampToValueAtTime(80, now + 0.8);
+          
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.linearRampToValueAtTime(0.01, now + 0.8);
+          
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(now + 0.85);
+        } catch(e) {}
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    // 音声トグルハンドラ
+    const audioBtn = document.getElementById('btn-audio-toggle');
+    const audioIcon = document.getElementById('audio-icon');
+    audioBtn.addEventListener('click', () => {
+      sound.init();
+      sound.enabled = !sound.enabled;
+      if (sound.enabled) {
+        audioIcon.className = "fa-solid fa-volume-high text-cyan-400";
+        audioBtn.querySelector('span').innerText = "SOUND: ON";
+      } else {
+        audioIcon.className = "fa-solid fa-volume-xmark text-slate-500";
+        audioBtn.querySelector('span').innerText = "SOUND: OFF";
+        sound.stopHum();
+      }
+    });
+  </script>
+
+  <script>
+    // --- 10ステージの定義データ ---
+    // コースは「複数のノード（折れ線）」を繋ぎ、それぞれ「太さ(radius)」を指定するチューブ構造。
+    // さらに、各ステージごとに動く水車（Windmill）や往復する壁（Slider）を設定する。
+    const STAGES = [
+      // STAGE 1: チュートリアル（ほぼ直線）
+      {
+        points: [
+          {x: 80, y: 300, r: 40},
+          {x: 250, y: 300, r: 45},
+          {x: 550, y: 300, r: 45},
+          {x: 720, y: 300, r: 40}
+        ],
+        obstacles: [],
+        speedFactor: 1
+      },
+      // STAGE 2: ゆるやかなS字
+      {
+        points: [
+          {x: 80, y: 150, r: 35},
+          {x: 250, y: 150, r: 35},
+          {x: 400, y: 300, r: 35},
+          {x: 550, y: 450, r: 35},
+          {x: 720, y: 450, r: 35}
+        ],
+        obstacles: [],
+        speedFactor: 1
+      },
+      // STAGE 3: 初めての水車（中央に大型の低速水車）
+      {
+        points: [
+          {x: 80, y: 300, r: 35},
+          {x: 400, y: 300, r: 120}, // 水車用エリアは広く取る
+          {x: 720, y: 300, r: 35}
+        ],
+        obstacles: [
+          { type: 'windmill', cx: 400, cy: 300, radius: 100, blades: 3, speed: 0.015, thickness: 12 }
+        ],
+        speedFactor: 1
+      },
+      // STAGE 4: ジグザグカーブ
+      {
+        points: [
+          {x: 80, y: 100, r: 35},
+          {x: 300, y: 100, r: 30},
+          {x: 300, y: 500, r: 30},
+          {x: 520, y: 500, r: 30},
+          {x: 520, y: 100, r: 30},
+          {x: 720, y: 100, r: 35}
+        ],
+        obstacles: [],
+        speedFactor: 1.1
+      },
+      // STAGE 5: 水車 + 狭い通路
+      {
+        points: [
+          {x: 80, y: 150, r: 35},
+          {x: 220, y: 150, r: 85}, // 水車1
+          {x: 400, y: 300, r: 25}, // 狭い連絡通路
+          {x: 580, y: 450, r: 85}, // 水車2
+          {x: 720, y: 450, r: 35}
+        ],
+        obstacles: [
+          { type: 'windmill', cx: 220, cy: 150, radius: 70, blades: 4, speed: -0.018, thickness: 10 },
+          { type: 'windmill', cx: 580, cy: 450, radius: 70, blades: 4, speed: 0.018, thickness: 10 }
+        ],
+        speedFactor: 1.2
+      },
+      // STAGE 6: 動く障害物（往復スライダー壁）
+      {
+        points: [
+          {x: 80, y: 300, r: 35},
+          {x: 300, y: 300, r: 40},
+          {x: 500, y: 300, r: 40},
+          {x: 720, y: 300, r: 35}
+        ],
+        obstacles: [
+          { type: 'slider', cx: 300, cy: 300, rx: 0, ry: 100, size: 25, freq: 0.04, phase: 0 },
+          { type: 'slider', cx: 500, cy: 300, rx: 0, ry: 100, size: 25, freq: 0.04, phase: Math.PI } // 逆位相
+        ],
+        speedFactor: 1.3
+      },
+      // STAGE 7: 密集トリプル水車（素早いタイトな操作が必要）
+      {
+        points: [
+          {x: 80, y: 300, r: 35},
+          {x: 240, y: 300, r: 80},
+          {x: 400, y: 300, r: 80},
+          {x: 560, y: 300, r: 80},
+          {x: 720, y: 300, r: 35}
+        ],
+        obstacles: [
+          { type: 'windmill', cx: 240, cy: 300, radius: 65, blades: 3, speed: 0.022, thickness: 8 },
+          { type: 'windmill', cx: 400, cy: 300, radius: 65, blades: 3, speed: -0.026, thickness: 8 },
+          { type: 'windmill', cx: 560, cy: 300, radius: 65, blades: 3, speed: 0.022, thickness: 8 }
+        ],
+        speedFactor: 1.4
+      },
+      // STAGE 8: ジグザグ＋往復壁の組み合わせ
+      {
+        points: [
+          {x: 80, y: 150, r: 35},
+          {x: 250, y: 150, r: 30},
+          {x: 250, y: 450, r: 30},
+          {x: 550, y: 450, r: 30},
+          {x: 550, y: 150, r: 30},
+          {x: 720, y: 150, r: 35}
+        ],
+        obstacles: [
+          { type: 'slider', cx: 250, cy: 300, rx: 60, ry: 0, size: 22, freq: 0.03, phase: 0 },
+          { type: 'slider', cx: 550, cy: 300, rx: 60, ry: 0, size: 22, freq: 0.03, phase: Math.PI }
+        ],
+        speedFactor: 1.5
+      },
+      // STAGE 9: 高速スパイラル (水車の回避用ポケットスペースを増設)
+      {
+        points: [
+          {x: 80, y: 100, r: 40},
+          {x: 240, y: 100, r: 30},
+          {x: 240, y: 480, r: 30},
+          {x: 340, y: 480, r: 60}, // ★修正: 火の玉スライダーを上下に避けるための丸い安全地帯ポケットを増設
+          {x: 440, y: 480, r: 35},
+          {x: 440, y: 350, r: 75}, // ★追加: 水車の回転を外側から回り込んで避けるための直径150pxの円形ポケット
+          {x: 440, y: 220, r: 30},
+          {x: 600, y: 220, r: 35},
+          {x: 600, y: 480, r: 30},
+          {x: 720, y: 480, r: 40}
+        ],
+        obstacles: [
+          { type: 'windmill', cx: 440, cy: 350, radius: 65, blades: 4, speed: 0.03, thickness: 8 },
+          { type: 'slider', cx: 340, cy: 480, rx: 0, ry: 45, size: 18, freq: 0.04, phase: 0 } // ★修正: 動きを縦(ry:45)に変更し、サイズも少し避けて通りやすい18に微調整
+        ],
+        speedFactor: 1.6
+      },
+      // STAGE 10: ラスト・サイバーロード（狭路・高速水車・往復壁の極悪フルセット）
+      {
+        points: [
+          {x: 80, y: 300, r: 40},
+          {x: 200, y: 300, r: 75}, // 水車1
+          {x: 350, y: 300, r: 24}, // 超極狭
+          {x: 500, y: 300, r: 75}, // 水車2
+          {x: 620, y: 300, r: 24}, // 超極狭2
+          {x: 720, y: 300, r: 40}
+        ],
+        obstacles: [
+          { type: 'windmill', cx: 200, cy: 300, radius: 65, blades: 5, speed: -0.035, thickness: 8 },
+          { type: 'windmill', cx: 500, cy: 300, radius: 65, blades: 5, speed: 0.035, thickness: 8 },
+          { type: 'slider', cx: 350, cy: 300, rx: 0, ry: 40, size: 10, freq: 0.06, phase: 0 },
+          { type: 'slider', cx: 620, cy: 300, rx: 0, ry: 40, size: 10, freq: 0.06, phase: Math.PI }
+        ],
+        speedFactor: 1.8
+      }
+    ];
+  </script>
+
+  <script>
+    // --- 障害物処理クラス ---
+
+    // 水車 (Windmill)
+    class Windmill {
+      constructor(config) {
+        this.cx = config.cx;
+        this.cy = config.cy;
+        this.radius = config.radius;
+        this.blades = config.blades;
+        this.speed = config.speed;
+        this.thickness = config.thickness || 8;
+        this.angle = 0;
+      }
+
+      update() {
+        this.angle += this.speed;
+        if (this.angle > Math.PI * 2) this.angle -= Math.PI * 2;
+        if (this.angle < 0) this.angle += Math.PI * 2;
+      }
+
+      draw(ctx, time) {
+        ctx.save();
+        ctx.translate(this.cx, this.cy);
+        ctx.rotate(this.angle);
+
+        // 中央のコア
+        ctx.beginPath();
+        ctx.arc(0, 0, this.thickness * 1.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff0055';
+        ctx.shadowColor = '#ff0055';
+        ctx.shadowBlur = 10;
+        ctx.fill();
+
+        // 回転羽根
+        for (let i = 0; i < this.blades; i++) {
+          const bAngle = (i * (Math.PI * 2)) / this.blades;
+          ctx.save();
+          ctx.rotate(bAngle);
+          
+          // 危険なネオンの羽根を描画
+          ctx.beginPath();
+          ctx.rect(-this.thickness / 2, 0, this.thickness, this.radius);
+          ctx.fillStyle = '#ff3300';
+          ctx.shadowColor = '#ff3300';
+          ctx.shadowBlur = 8;
+          ctx.fill();
+
+          // 羽根の先端のポインター
+          ctx.beginPath();
+          ctx.arc(0, this.radius, this.thickness * 0.8, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffff00';
+          ctx.shadowColor = '#ffff00';
+          ctx.shadowBlur = 12;
+          ctx.fill();
+
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // プレイヤー点P(px, py)との衝突判定
+      collidesWith(px, py, pr) {
+        // 見た目の納得感を高めるため、物理的な判定をわずかに甘く（長さ3px短く、厚み1px細く）補正
+        const activeRadius = this.radius - 3;
+        const halfThickness = (this.thickness / 2) - 1;
+
+        for (let i = 0; i < this.blades; i++) {
+          // 描画と完全に同期した回転角度
+          const bAngle = this.angle + (i * (Math.PI * 2)) / this.blades;
+          
+          // 羽根の先端座標（初期位置「真下」から時計回りに回転する描画仕様に完璧に一致させる）
+          const bx = this.cx - Math.sin(bAngle) * activeRadius;
+          const by = this.cy + Math.cos(bAngle) * activeRadius;
+
+          // プレイヤーと線分 (cx, cy) -> (bx, by) の最短距離を求める
+          const dist = distToSegment({x: px, y: py}, {x: this.cx, y: this.cy}, {x: bx, y: by});
+          if (dist < pr + halfThickness) {
+            return true;
+          }
+        }
+        return false;
+      }
+    }
+
+    // 往復するスライダー壁
+    class Slider {
+      constructor(config) {
+        this.cx = config.cx;
+        this.cy = config.cy;
+        this.rx = config.rx; // X方向の振幅
+        this.ry = config.ry; // Y方向の振幅
+        this.size = config.size;
+        this.freq = config.freq;
+        this.phase = config.phase || 0;
+        this.x = this.cx;
+        this.y = this.cy;
+      }
+
+      update(time) {
+        const theta = time * this.freq + this.phase;
+        this.x = this.cx + Math.cos(theta) * this.rx;
+        this.y = this.cy + Math.sin(theta) * this.ry;
+      }
+
+      draw(ctx) {
+        ctx.save();
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = '#ff00aa';
+        ctx.fillStyle = '#ff00aa';
+        ctx.beginPath();
+        // 危険球体
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 内部に輝くコア
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      collidesWith(px, py, pr) {
+        const dx = px - this.x;
+        const dy = py - this.y;
+        const dist = Math.hypot(dx, dy);
+        return dist < pr + this.size;
+      }
+    }
+
+    // --- 数学ユーティリティ関数 ---
+
+    // 2点間の距離
+    function dist2D(p1, p2) {
+      return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    }
+
+    // 点 P から 線分 AB への最短距離
+    function distToSegment(p, a, b) {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l2 = dx * dx + dy * dy;
+      if (l2 === 0) return dist2D(p, a);
+      
+      // 射影比率 t の計算
+      let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2;
+      t = Math.max(0, Math.min(1, t)); // 0〜1の範囲にクランプ
+      
+      const projection = {
+        x: a.x + t * dx,
+        y: a.y + t * dy
+      };
+      return dist2D(p, projection);
+    }
+
+    // パス全体の太さに応じた、点Pの「安全領域内（コース内）」判定
+    // コース内なら true, コース外（壁）なら false。コースからのはみ出し具合（距離）も返す
+    function checkCourseSafety(px, py, pr, pathPoints) {
+      let minDistanceToWall = -999999;
+      let inAnySegment = false;
+      let nearestDist = Infinity;
+      let targetRadius = 0;
+
+      for (let i = 0; i < pathPoints.length - 1; i++) {
+        const a = pathPoints[i];
+        const b = pathPoints[i+1];
+        
+        // 点Pからこの線分への最短距離
+        const dist = distToSegment({x: px, y: py}, a, b);
+        
+        // プレイヤーのいる位置でのコース半径を線形補間
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const l2 = dx*dx + dy*dy;
+        let t = 0;
+        if (l2 > 0) {
+          t = ((px - a.x) * dx + (py - a.y) * dy) / l2;
+          t = Math.max(0, Math.min(1, t));
+        }
+        const rAtPoint = a.r + t * (b.r - a.r);
+
+        // プレイヤーの半径prを考慮した壁までの残り距離
+        const wallMargin = rAtPoint - dist - pr;
+        if (wallMargin > minDistanceToWall) {
+          minDistanceToWall = wallMargin;
+          nearestDist = dist;
+          targetRadius = rAtPoint;
+        }
+      }
+
+      // minDistanceToWall > 0 ならば、どの壁にも当たらずにコース内に収まっている
+      return {
+        safe: minDistanceToWall >= 0,
+        margin: minDistanceToWall,
+        nearestDist: nearestDist,
+        radius: targetRadius
+      };
+    }
+  </script>
+
+  <script>
+    // --- メインゲーム制御 ---
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+
+    // 仮想のゲーム解像度 (レスポンシブスケール用)
+    const V_WIDTH = 800;
+    const V_HEIGHT = 600;
+    canvas.width = V_WIDTH;
+    canvas.height = V_HEIGHT;
+
+    // ゲーム状態
+    const state = {
+      stageIndex: 0,
+      timeLeft: 60.0,
+      score: 0,
+      playing: false,      // ゲーム全体が動いているか
+      active: false,       // プレイヤーが現在タッチして電気棒を出しているか
+      startX: 80,
+      startY: 300,
+      goalX: 720,
+      goalY: 300,
+      player: {
+        x: 80,
+        y: 300,
+        r: 6,             // 電流コアの当たり判定半径
+        visualR: 12        // ビジュアルエフェクトの半径
+      },
+      touchOffsetActive: true, // 指隠れ防止のYオフセット
+      obstacles: [],
+      particles: [],
+      frameCount: 0,
+      isMobile: false
+    };
+
+    // スマホ判定
+    state.isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    document.getElementById('offset-toggle').checked = state.isMobile; // スマホならデフォルトでオン
+    state.touchOffsetActive = state.isMobile;
+
+    // パーティクル（火花用）
+    class SparkParticle {
+      constructor(x, y, color) {
+        this.x = x;
+        this.y = y;
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 5 + 3;
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+        this.life = 1.0;
+        this.decay = Math.random() * 0.04 + 0.02;
+        this.color = color || `hsl(${Math.random() * 60 + 10}, 100%, 60%)`; // オレンジ・黄・赤
+        this.size = Math.random() * 3 + 1;
+      }
+
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vx *= 0.95; // 空気抵抗
+        this.vy *= 0.95;
+        this.life -= this.decay;
+      }
+
+      draw(ctx) {
+        ctx.save();
+        ctx.globalAlpha = this.life;
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = this.color;
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 火花を撒き散らす関数
+    function createSparks(x, y, count = 15, color = null) {
+      for (let i = 0; i < count; i++) {
+        state.particles.push(new SparkParticle(x, y, color));
+      }
+    }
+  </script>
+
+  <script>
+    // マウス/タッチ座標をCanvasの仮想座標(800x600)に変換
+    function getCanvasCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      let clientX, clientY;
+      
+      if (e.touches && e.touches.length > 0) {
+        clientX = e.touches[0].clientX;
+        clientY = e.touches[0].clientY;
+      } else {
+        clientX = e.clientX;
+        clientY = e.clientY;
+      }
+
+      // レスポンシブ倍率の調整
+      const scaleX = V_WIDTH / rect.width;
+      const scaleY = V_HEIGHT / rect.height;
+      
+      let x = (clientX - rect.left) * scaleX;
+      let y = (clientY - rect.top) * scaleY;
+
+      // スマホ等での指隠れ防止用Yオフセット
+      if (state.touchOffsetActive && e.touches && e.touches.length > 0) {
+        y -= 45; // 45ピクセル上にずらす
+      }
+
+      return { x, y };
+    }
+
+    // 入力アクションの開始 (Touch / MouseDown)
+    function onActionStart(e) {
+      if (!state.playing) return;
+      
+      // イベントのブラウザ標準動作(スクロールなど)を抑制
+      e.preventDefault();
+      
+      sound.init(); // ユーザー操作契機でオーディオコンテキストをアクティブに
+      
+      const coords = getCanvasCoords(e);
+      
+      // スタート地点（緑のサークル）の近くをタップしたか判定
+      const distToStart = Math.hypot(coords.x - state.startX, coords.y - state.startY);
+      
+      if (distToStart < 40) { // スタート半径内にタッチ
+        state.active = true;
+        state.player.x = coords.x;
+        state.player.y = coords.y;
+        sound.playHum(true);
+        document.getElementById('hint-text').innerText = "コースの壁や水車に当たらないように進め！";
+        document.getElementById('hint-text').className = "text-xs text-cyan-400 font-bold animate-pulse";
+      } else {
+        // スタートエリア外をタップした場合はビリビリ棒を出さず、警告
+        showActionWarning();
+      }
+    }
+
+    // 入力アクションの移動 (Drag / MouseMove)
+    function onActionMove(e) {
+      if (!state.playing || !state.active) return;
+      e.preventDefault();
+
+      const coords = getCanvasCoords(e);
+      state.player.x = coords.x;
+      state.player.y = coords.y;
+    }
+
+    // 入力アクションの終了 (Release / MouseUp / TouchCancel)
+    function onActionEnd(e) {
+      if (!state.playing) return;
+      e.preventDefault();
+
+      if (state.active) {
+        // タッチを離した＝アウト
+        state.active = false;
+        sound.stopHum();
+        sound.playSpark();
+        createSparks(state.player.x, state.player.y, 25, '#ff00aa');
+        triggerRestart("タッチを離してしまった！スタートからやり直してね！");
+      }
+    }
+
+    function showActionWarning() {
+      const hint = document.getElementById('hint-text');
+      hint.innerText = "⚠️ 緑のスタートサークルをタッチして引きずってください！";
+      hint.className = "text-xs text-rose-400 font-extrabold animate-bounce";
+      setTimeout(() => {
+        if (state.playing && !state.active) {
+          hint.innerText = "スタート地点（緑の円）を押したまま、ゴール（赤の円）までドラッグしよう！";
+          hint.className = "text-xs text-slate-500 italic animate-pulse";
+        }
+      }, 3000);
+    }
+
+    // リスナー登録
+    canvas.addEventListener('mousedown', onActionStart, { passive: false });
+    window.addEventListener('mousemove', onActionMove, { passive: false });
+    window.addEventListener('mouseup', onActionEnd, { passive: false });
+
+    canvas.addEventListener('touchstart', onActionStart, { passive: false });
+    window.addEventListener('touchmove', onActionMove, { passive: false });
+    window.addEventListener('touchend', onActionEnd, { passive: false });
+    canvas.addEventListener('touchcancel', onActionEnd, { passive: false });
+
+    // オフセット切り替え
+    document.getElementById('offset-toggle').addEventListener('change', (e) => {
+      state.touchOffsetActive = e.target.checked;
+    });
+  </script>
+
+  <script>
+    // ステージ構築
+    function loadStage(idx) {
+      state.stageIndex = idx;
+      const stageData = STAGES[idx];
+
+      // スタート・ゴール座標更新
+      state.startX = stageData.points[0].x;
+      state.startY = stageData.points[0].y;
+      state.goalX = stageData.points[stageData.points.length - 1].x;
+      state.goalY = stageData.points[stageData.points.length - 1].y;
+
+      // プレイヤーリセット
+      state.player.x = state.startX;
+      state.player.y = state.startY;
+      state.active = false;
+      sound.stopHum();
+
+      // 障害物の再生成
+      state.obstacles = [];
+      stageData.obstacles.forEach(obs => {
+        if (obs.type === 'windmill') {
+          state.obstacles.push(new Windmill(obs));
+        } else if (obs.type === 'slider') {
+          state.obstacles.push(new Slider(obs));
+        }
+      });
+
+      // パーティクルクリア
+      state.particles = [];
+
+      // UI表示更新
+      document.getElementById('stage-display').innerText = `${idx + 1}/10`;
+      
+      // ヒントテキスト初期化
+      document.getElementById('hint-text').innerText = "スタート地点（緑の円）を押したまま、ゴール（赤の円）までドラッグしよう！";
+      document.getElementById('hint-text').className = "text-xs text-slate-500 italic animate-pulse";
+    }
+
+    // タッチが外れたり、壁に当たった際の一時リスタート
+    function triggerRestart(reason) {
+      state.active = false;
+      sound.stopHum();
+      
+      // 赤い衝撃エフェクトを画面全体に一瞬出す（Canvas描画側で対応）
+      state.screenShake = 15;
+      
+      // プレイヤー位置を強制的にスタートに戻す
+      state.player.x = state.startX;
+      state.player.y = state.startY;
+
+      const hint = document.getElementById('hint-text');
+      hint.innerText = `💥 ${reason}`;
+      hint.className = "text-xs text-rose-400 font-extrabold animate-bounce";
+    }
+
+    // ステージをクリアした時
+    function triggerStageClear() {
+      sound.playStageClear();
+      createSparks(state.goalX, state.goalY, 40, '#00ffcc');
+      
+      state.active = false;
+      sound.stopHum();
+
+      // クリアスコア計算
+      const stageTimeBonus = Math.floor(state.timeLeft * 50);
+      state.score += 1000 + stageTimeBonus;
+
+      if (state.stageIndex < 9) {
+        // 次のステージへ
+        const nextStage = state.stageIndex + 1;
+        loadStage(nextStage);
+        
+        // 報酬：制限時間に15秒追加（最大60秒）
+        state.timeLeft = Math.min(60.0, state.timeLeft + 15.0);
+      } else {
+        // 10ステージすべてクリア！
+        endGame(true);
+      }
+    }
+
+    // ゲーム自体の終了（タイムアップまたは全クリ）
+    function endGame(isClear) {
+      state.playing = false;
+      state.active = false;
+      sound.stopHum();
+
+      document.getElementById('overlay').classList.remove('hidden');
+      document.getElementById('screen-start').classList.add('hidden');
+      document.getElementById('screen-gameover').classList.add('hidden');
+      document.getElementById('screen-clear').classList.add('hidden');
+
+      if (isClear) {
+        document.getElementById('screen-clear').classList.remove('hidden');
+        document.getElementById('clear-score').innerText = state.score.toLocaleString();
+      } else {
+        document.getElementById('screen-gameover').classList.remove('hidden');
+        document.getElementById('go-stage').innerText = `Stage ${state.stageIndex + 1}`;
+        document.getElementById('go-score').innerText = state.score.toLocaleString();
+        sound.playGameOver();
+      }
+    }
+
+    // ゲーム開始設定
+    function startGame() {
+      state.timeLeft = 60.0;
+      state.score = 0;
+      state.playing = true;
+      state.active = false;
+      state.frameCount = 0;
+      
+      document.getElementById('overlay').classList.add('hidden');
+      
+      loadStage(0);
+    }
+  </script>
+
+  <script>
+    // --- Canvasメイン描画ループ ---
+    let lastTime = performance.now();
+
+    function gameLoop(now) {
+      requestAnimationFrame(gameLoop);
+      
+      const delta = (now - lastTime) / 1000;
+      lastTime = now;
+
+      // 画面のシェイク減衰
+      if (state.screenShake > 0) {
+        state.screenShake *= 0.9;
+        if (state.screenShake < 0.5) state.screenShake = 0;
+      }
+
+      if (state.playing) {
+        state.frameCount++;
+        
+        // カウントダウン
+        state.timeLeft -= delta;
+        if (state.timeLeft <= 0) {
+          state.timeLeft = 0;
+          endGame(false);
+          document.getElementById('gameover-reason').innerText = "制限時間切れ！イライラ棒が過熱爆発しました。";
+        }
+        
+        // UI時間表示アップデート (小数第一位まで)
+        document.getElementById('time-display').innerText = state.timeLeft.toFixed(1);
+
+        // 障害物の更新
+        state.obstacles.forEach(obs => {
+          obs.update(state.frameCount);
+        });
+
+        // プレイヤーアクティブ時の判定
+        if (state.active) {
+          const currentStage = STAGES[state.stageIndex];
+          
+          // 1. コース（壁）との衝突判定
+          const safety = checkCourseSafety(state.player.x, state.player.y, state.player.r, currentStage.points);
+          if (!safety.safe) {
+            // 壁に当たった！
+            sound.playSpark();
+            createSparks(state.player.x, state.player.y, 20);
+            triggerRestart("カベに激突！焦らず慎重に進もう！");
+          }
+
+          // 2. 動く障害物（水車・スライダー）との衝突判定
+          for (let obs of state.obstacles) {
+            if (obs.collidesWith(state.player.x, state.player.y, state.player.r)) {
+              sound.playSpark();
+              createSparks(state.player.x, state.player.y, 25, '#ff3300');
+              triggerRestart("障害物に接触！タイミングを見極めよう！");
+              break;
+            }
+          }
+
+          // 3. ゴール判定
+          const distToGoal = Math.hypot(state.player.x - state.goalX, state.player.y - state.goalY);
+          if (distToGoal < 22) { // ゴールサークルの中心に十分接近
+            triggerStageClear();
+          }
+        }
+      }
+
+      // パーティクルの更新
+      state.particles.forEach((p, idx) => {
+        p.update();
+        if (p.life <= 0) state.particles.splice(idx, 1);
+      });
+
+      // --- 描画セクション ---
+      ctx.save();
+      // シェイク効果の適用
+      if (state.screenShake > 0) {
+        const dx = (Math.random() - 0.5) * state.screenShake;
+        const dy = (Math.random() - 0.5) * state.screenShake;
+        ctx.translate(dx, dy);
+      }
+
+      // 宇宙風サイバーな背景クリア
+      ctx.fillStyle = '#05020c';
+      ctx.fillRect(0, 0, V_WIDTH, V_HEIGHT);
+
+      // グリッド線（サイバー感向上）
+      ctx.strokeStyle = 'rgba(139, 92, 246, 0.04)';
+      ctx.lineWidth = 1;
+      const gridSize = 40;
+      for (let x = 0; x < V_WIDTH; x += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, V_HEIGHT);
+        ctx.stroke();
+      }
+      for (let y = 0; y < V_HEIGHT; y += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(V_WIDTH, y);
+        ctx.stroke();
+      }
+
+      const stageData = STAGES[state.stageIndex];
+
+      if (stageData) {
+        // --- 1. コース（壁）の描画 ---
+        // コースは「外側の暗いネオン壁」と「内側の光る経路」のレイヤーを重ねてネオン管を表現する
+
+        // A. 外郭（ネオン発光）
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#4c057e'; // ディープパープル
+        ctx.shadowColor = '#8b5cf6';
+        ctx.shadowBlur = 15;
+        
+        // 異なる半径のパスを一気に引くため、各セグメントを個別に描画
+        for (let i = 0; i < stageData.points.length - 1; i++) {
+          const a = stageData.points[i];
+          const b = stageData.points[i+1];
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          // 線幅 = 半径*2
+          ctx.lineWidth = a.r * 2;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // B. コース内側の暗い領域（ここをイライラ棒が通る）
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#05020a'; // ほぼ真っ黒
+
+        for (let i = 0; i < stageData.points.length - 1; i++) {
+          const a = stageData.points[i];
+          const b = stageData.points[i+1];
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          // 外壁の厚み分少しだけ内側（内法）
+          ctx.lineWidth = (a.r * 2) - 8;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // C. スタート地点（緑のネオン）
+        ctx.save();
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = '#00ff88';
+        ctx.fillStyle = 'rgba(0, 255, 136, 0.2)';
+        ctx.strokeStyle = '#00ff88';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(state.startX, state.startY, 25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        
+        // スタートインジケーターテキスト
+        if (!state.active && state.playing) {
+          ctx.fillStyle = '#00ff88';
+          ctx.font = 'bold 11px Orbitron';
+          ctx.textAlign = 'center';
+          ctx.fillText('START', state.startX, state.startY + 4);
+        }
+        ctx.restore();
+
+        // D. ゴール地点（赤のネオン）
+        ctx.save();
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = '#ff3366';
+        ctx.fillStyle = 'rgba(255, 51, 102, 0.2)';
+        ctx.strokeStyle = '#ff3366';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(state.goalX, state.goalY, 25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ff3366';
+        ctx.font = 'bold 11px Orbitron';
+        ctx.textAlign = 'center';
+        ctx.fillText('GOAL', state.goalX, state.goalY + 4);
+        ctx.restore();
+
+        // --- 2. 障害物（水車・スライダー）の描画 ---
+        state.obstacles.forEach(obs => {
+          obs.draw(ctx, state.frameCount);
+        });
+
+        // --- 3. パーティクルの描画 ---
+        state.particles.forEach(p => p.draw(ctx));
+
+        // --- 4. ビリビリ棒（プレイヤー）の描画 ---
+        if (state.active) {
+          ctx.save();
+          const p = state.player;
+
+          // 外側のビリビリオーラ
+          const pulse = 1 + Math.sin(state.frameCount * 0.4) * 0.15; // 明滅アニメーション
+          const electricR = p.visualR * pulse;
+
+          ctx.shadowBlur = 20;
+          ctx.shadowColor = '#00ffff';
+          ctx.fillStyle = 'rgba(0, 255, 255, 0.15)';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, electricR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 稲妻風ギザギザエフェクト
+          ctx.strokeStyle = '#e0ffff';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const angle = (i * Math.PI * 2) / 6;
+            const rOffset = Math.random() * 8 + 5;
+            const ex = p.x + Math.cos(angle) * (p.r + rOffset);
+            const ey = p.y + Math.sin(angle) * (p.r + rOffset);
+            if (i === 0) ctx.moveTo(ex, ey);
+            else ctx.lineTo(ex, ey);
+          }
+          ctx.closePath();
+          ctx.stroke();
+
+          // コア球体
+          ctx.shadowBlur = 10;
+          ctx.shadowColor = '#ffffff';
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        } else if (state.playing) {
+          // 非アクティブ（触っていない時）は、スタート位置にふわふわ浮かぶリングを表示
+          ctx.save();
+          ctx.strokeStyle = '#00ffcc';
+          ctx.lineWidth = 2;
+          ctx.shadowColor = '#00ffcc';
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          const r = 14 + Math.sin(state.frameCount * 0.1) * 3;
+          ctx.arc(state.startX, state.startY, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // --- UI/ボタン連携初期化 ---
+    document.getElementById('btn-start').addEventListener('click', startGame);
+    document.getElementById('btn-retry').addEventListener('click', startGame);
+    document.getElementById('btn-restart').addEventListener('click', startGame);
+
+    // ロード時にゲームループを起動
+    window.onload = function() {
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
